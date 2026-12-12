@@ -1,7 +1,7 @@
 # ledger
 
 월간 달력에 날짜별 지출을 적고, 감열 프린터(영수증지·라벨지)용 가계부 영수증 PNG를 만드는 웹앱.
-배포: GitHub Pages (`main` / root) → https://devgyk0905-sudo.github.io/ledger/
+배포: GitHub Pages (`main` / root) → https://sasa-sy.github.io/ledger/
 
 ## 기능
 - CALENDAR: 월간 달력(월요일 시작), 날짜를 눌러 그날 내역(품목·금액·분류) 입력
