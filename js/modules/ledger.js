@@ -27,16 +27,22 @@ const byCat = list => {
 // 지난 날 수 (미래 날짜는 평균에서 제외)
 const elapsed = (from, to) => { const t = today(); if (from > t) return 0; const end = to < t ? to : t; return Math.round((toD(end) - toD(from)) / 864e5) + 1; };
 
-/* ---------- 출력 레이아웃 ---------- */
+/* ---------- 출력 레이아웃 (플래너 영수증 형식) ---------- */
+const mmdd = s => s.slice(5, 7) + s.slice(8, 10);
+const head = (L, title, branch) => { L.title(title); L.text('BRANCH: ' + branch, { align: 'center' }); L.rule(); L.row('CASHIER', 'YOU'); };
+
 function buildDay(s) {
   const list = onDay(s).filter(e => e.item.trim() || +e.amount);
+  const mtd = sum(LG().entries.filter(e => e.date.startsWith(s.slice(0, 7)) && e.date <= s));
   return L => {
-    L.text('SPENDING', { align: 'center', bold: true, size: 24 });
-    L.text(`${ymd(s)} ${DOW[toD(s).getDay()]}`, { align: 'center' }); L.dash();
-    list.forEach(e => { L.row(e.item || '-', won(e.amount)); if (e.cat) L.text('  ' + e.cat, { size: 13 }); });
-    if (!list.length) L.text('-');
-    L.rule(); L.row('ITEMS', String(list.length)); L.row('TOTAL', 'KRW ' + won(sum(list)), { bold: true });
-    L.barcode('d' + s + list.length);
+    head(L, ['SPENDING', 'RECEIPT'], 'DAILY');
+    L.row('RECEIPT #', mmdd(s)); L.row('DATE: ' + s.replace(/-/g, '.'), DOW[toD(s).getDay()]); L.dash();
+    list.forEach(e => L.row3('1 x ' + (e.item || '-'), e.cat || '', won(e.amount)));
+    if (!list.length) L.text('NO SPENDING');
+    L.dash(); L.row('SUBTOTAL ITEMS', String(list.length)); L.row('THIS MONTH', won(mtd)); L.rule();
+    L.total('TOTAL', won(sum(list))); L.row('PAID WITH', 'MY WALLET'); L.dash();
+    L.barcode('d' + s + list.length, s.replace(/-/g, ''));
+    L.foot(['NO REFUNDS ON MONEY SPENT.', 'SEE YOU TOMORROW']);
   };
 }
 
@@ -44,41 +50,44 @@ function buildWeek(s) {
   const st = monday(s), en = addDays(st, 6), t = today();
   const list = LG().entries.filter(e => e.date >= st && e.date <= en), total = sum(list);
   return L => {
-    L.text('WEEKLY SPENDING', { align: 'center', bold: true, size: 24 });
-    L.text(`${ymd(st)}–${ymd(en).slice(3)}`, { align: 'center' }); L.dash();
+    head(L, ['WEEKLY', 'SPENDING'], 'WEEKLY');
+    L.row('RECEIPT #', mmdd(st)); L.row('PERIOD', `${st.slice(5).replace('-', '.')} - ${en.slice(5).replace('-', '.')}`); L.dash();
+    let days = 0;
     for (let i = 0; i < 7; i++) {
-      const d = addDays(st, i), v = sum(onDay(d));
+      const d = addDays(st, i), v = sum(onDay(d)); if (v) days++;
       L.row(`${DOW[toD(d).getDay()]} ${d.slice(8)}`, d > t && !v ? '-' : won(v));
     }
     const cats = byCat(list);
-    if (cats.length) { L.dash(); cats.forEach(([c, v]) => L.row(c, won(v))); }
-    L.rule();
-    const n = elapsed(st, en); L.row('AVG / DAY', n ? won(Math.round(total / n)) : '-');
-    L.row('TOTAL', 'KRW ' + won(total), { bold: true }); L.barcode('w' + st + list.length);
+    if (cats.length) { L.dash(); L.text('BY CATEGORY', { size: 15 }); cats.forEach(([c, v]) => L.row(c, won(v))); }
+    L.dash(); L.row('SUBTOTAL DAYS', String(days));
+    const n = elapsed(st, en); L.row('AVG / DAY', n ? won(Math.round(total / n)) : '-'); L.rule();
+    L.total('TOTAL', won(total)); L.dash();
+    L.barcode('w' + st + list.length, st.replace(/-/g, ''));
+    L.foot(['A WEEK WELL SPENT?', "THAT'S A WRAP"]);
   };
 }
 
 function buildMonth(s) {
   const st = s.slice(0, 8) + '01', d0 = toD(st), en = toS(new Date(d0.getFullYear(), d0.getMonth() + 1, 0));
   const list = LG().entries.filter(e => e.date >= st && e.date <= en), total = sum(list);
-  // 월 안의 주 (월요일 시작, 월 경계에서 자름)
   const weeks = []; let w = st;
   while (w <= en) { const we = addDays(monday(w), 6) < en ? addDays(monday(w), 6) : en; weeks.push([w, we]); w = addDays(we, 1); }
+  const n = elapsed(st, en), spent = new Set(list.filter(e => +e.amount).map(e => e.date)).size;
   return L => {
-    L.text('MONTHLY SPENDING', { align: 'center', bold: true, size: 24 });
-    L.text(st.slice(0, 7).replace('-', '.'), { align: 'center' }); L.dash();
+    head(L, ['MONTHLY', 'SPENDING'], st.slice(0, 7).replace('-', '.'));
+    L.row('RECEIPT #', st.slice(5, 7)); L.row('DAYS SPENT', `${spent} / ${n || en.slice(8)}`); L.dash();
     const cats = byCat(list);
     if (cats.length) {
-      L.text('BY CATEGORY', { bold: true });
+      L.text('BY CATEGORY', { size: 15 });
       const max = cats[0][1] || 1; cats.forEach(([c, v]) => { L.row(c, won(v)); L.bar(v / max); });
       L.dash();
     }
-    L.text('BY WEEK', { bold: true });
-    weeks.forEach(([a, b], i) => { const v = sum(list.filter(e => e.date >= a && e.date <= b)); L.row(`W${i + 1} ${a.slice(5).replace('-', '.')}–${b.slice(8)}`, a > today() && !v ? '-' : won(v)); });
-    L.rule();
-    L.row('DAYS SPENT', String(new Set(list.filter(e => +e.amount).map(e => e.date)).size));
-    const n = elapsed(st, en); L.row('AVG / DAY', n ? won(Math.round(total / n)) : '-');
-    L.row('TOTAL', 'KRW ' + won(total), { bold: true }); L.barcode('m' + st + list.length);
+    L.text('BY WEEK', { size: 15 });
+    weeks.forEach(([a, b], i) => { const v = sum(list.filter(e => e.date >= a && e.date <= b)); L.row(`W${i + 1} ${a.slice(5).replace('-', '.')}-${b.slice(8)}`, a > today() && !v ? '-' : won(v)); });
+    L.dash(); L.row('AVG / DAY', n ? won(Math.round(total / n)) : '-'); L.rule();
+    L.total('TOTAL', won(total)); L.dash();
+    L.barcode('m' + st + list.length, st.slice(0, 7).replace('-', ''));
+    L.foot(['NO REFUNDS ON MONEY SPENT.', 'SEE YOU NEXT MONTH']);
   };
 }
 
