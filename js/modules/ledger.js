@@ -1,13 +1,14 @@
 // LEDGER: 가계부. 날짜별 내역을 쌓고 DAY / WEEK / MONTH 영수증으로 출력
 // 한 주는 월요일 시작
-import { S, save } from '../store.js';
+import { S, save, linked, unlink } from '../store.js';
 import { $, app, esc, today, ymd } from '../util.js';
 import { render } from '../engine.js';
 import { seg, bindSeg, pvBlock, bindPreview, later } from '../ui.js';
 
-const LG = () => S.ledger;
+// LEDGER(새 가계부)에서 넘어온 내역이 있으면 그것을, 없으면 이 기기의 기록을 쓴다
+const LG = () => linked || S.ledger;
 
-let sel = today(), mode = 'day';
+let sel = linked?.day || today(), mode = linked?.mode || 'day';
 const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
 /* ---------- 날짜 계산 ---------- */
@@ -37,7 +38,7 @@ function buildDay(s) {
   return L => {
     head(L, ['SPENDING', 'RECEIPT'], 'DAILY');
     L.row('RECEIPT #', mmdd(s)); L.row('DATE: ' + s.replace(/-/g, '.'), DOW[toD(s).getDay()]); L.dash();
-    list.forEach(e => L.row3('1 x ' + (e.item || '-'), e.cat || '', won(e.amount)));
+    list.forEach(e => L.row3('1 x ' + (e.item || e.cat || '-'), e.item ? e.cat || '' : '', won(e.amount)));
     if (!list.length) L.text('NO SPENDING');
     L.dash(); L.row('SUBTOTAL ITEMS', String(list.length)); L.row('THIS MONTH', won(mtd)); L.rule();
     L.total('TOTAL', won(sum(list))); L.row('PAID WITH', 'MY WALLET'); L.dash();
@@ -117,10 +118,10 @@ function view() {
   lg.entries = lg.entries.filter(e => e.date === sel || filled(e));
   let rows = onDay(sel);
   if (!rows.length) { lg.entries.push(newEntry()); rows = onDay(sel); }
-  const ym = sel.slice(0, 7), mTotal = sum(lg.entries.filter(e => e.date.startsWith(ym)));
+  const ym = (linked?.day || sel).slice(0, 7), mTotal = sum(lg.entries.filter(e => e.date.startsWith(ym)));
   const catOpts = v => `<option value="">—</option>${lg.cats.map(c => `<option ${c === v ? 'selected' : ''}>${esc(c)}</option>`).join('')}`;
 
-  app().innerHTML = `<div class="calh"><button class="btn sm" id="pm" type="button" aria-label="지난달">‹</button><h2 style="margin:0">${ym.replace('-', '.')}</h2><button class="btn sm" id="nm" type="button" aria-label="다음 달">›</button></div>
+  app().innerHTML = `${linked ? `<div class="lk"><b>LEDGER ${linked.day.slice(0, 7).replace('-', '.')}</b><p class="hint">출력용으로 가져온 내역입니다. 여기서 고쳐도 LEDGER는 바뀌지 않습니다.</p><button class="btn sm" id="unl" type="button">이 기기에 적은 기록 보기</button></div>` : ''}<div class="calh"><button class="btn sm" id="pm" type="button" ${linked ? 'style="visibility:hidden"' : ''} aria-label="지난달">‹</button><h2 style="margin:0">${ym.replace('-', '.')}</h2><button class="btn sm" id="nm" type="button" ${linked ? 'style="visibility:hidden"' : ''} aria-label="다음 달">›</button></div>
   <div class="calt"><span>TOTAL</span><span>KRW ${won(mTotal)}</span></div>
   <div class="cal">${calendar()}</div>
   <div class="bar" style="justify-content:space-between;margin-top:8px"><button class="btn sm" id="tdy" type="button">TODAY</button><span class="hint">날짜를 누르면 그날 내역을 적습니다</span></div>
@@ -137,6 +138,8 @@ function view() {
   const shiftMonth = n => { const d = toD(sel.slice(0, 8) + '01'); d.setMonth(d.getMonth() + n); go(toS(d)); };
   $('#pm').onclick = () => shiftMonth(-1); $('#nm').onclick = () => shiftMonth(1); $('#tdy').onclick = () => go(today());
   app().querySelectorAll('[data-d]').forEach(b => b.onclick = () => go(b.dataset.d));
+
+  if (linked) $('#unl').onclick = () => { unlink(); sel = today(); mode = 'day'; view(); };
 
   const find = id => lg.entries.find(x => x.id === id);
   // 입력 중에는 달력 칸과 합계만 고친다 (화면 전체를 다시 그리지 않음)

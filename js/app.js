@@ -23,6 +23,9 @@ go(MODULES[0].id);
 Promise.all(['18px DM', '18px G11', '18px G11B'].map(f => document.fonts.load(f, '가A')))
   .finally(() => current?.redraw?.());
 
+// LEDGER(새 가계부)가 이미 열린 화면으로 내역을 다시 보내면 새로 읽는다
+addEventListener('hashchange', () => { if (location.hash.startsWith('#from=')) location.reload(); });
+
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
