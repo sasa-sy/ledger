@@ -8,7 +8,7 @@
 - 출력: DAY / WEEK / MONTH 영수증. 미리보기 위 톱니바퀴에서 용지·DPI 설정
 - SETTINGS: 출력 설정, 분류 편집, 백업
 - 데이터는 기기 브라우저(localStorage `ledger.v1`)에만 저장
-- LEDGER(새 가계부, https://ledger-41d77.firebaseapp.com/)의 '영수증으로 출력'으로 넘어온 내역을 고치고 출력. 이 탭에서만 쓰고 기기의 기록과 섞지 않음
+- LEDGER(새 가계부, /my-ledger/)의 '영수증으로 출력'으로 넘어온 내역을 고치고 출력. 이 탭에서만 쓰고 기기의 기록과 섞지 않음
 - 처음 열 때 RECEIPTS 앱(`receipts.v1`)에 적어 둔 가계부를 자동으로 가져옴
 
 ## 파일 구조
